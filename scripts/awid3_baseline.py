@@ -276,6 +276,12 @@ def main():
     ap.add_argument("--per-group", type=int, default=None,
                     help="use K evenly spaced pieces from each attack group (e.g. 12)")
     ap.add_argument("--split", choices=["blocks", "random"], default="blocks")
+    ap.add_argument("--isolate-attack", choices=["Deauth", "Evil_Twin"], default=None,
+                    help="keep only Normal + this one attack type before splitting, so you get an "
+                         "independent AWID3+<attack> experiment instead of one combined "
+                         "AWID3+Deauth+Evil_Twin split (addresses reviewer feedback to split "
+                         "AWID3, AWID3+Deauth, and AWID3+Evil_Twin separately). Omit for the "
+                         "original combined run.")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch", type=int, default=1024)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -289,6 +295,12 @@ def main():
 
     df, label_col = load_data(a.data, a.max_rows_per_file, a.max_files, a.label_col, a.per_group, a.min_attack_rows)
     X, y, attack_type, groups = build_features(df, label_col)
+    if a.isolate_attack:
+        keep = (attack_type == "Normal") | (attack_type == a.isolate_attack)
+        dropped = int((~keep).sum())
+        X, y, attack_type, groups = X.loc[keep], y[keep], attack_type[keep], groups[keep]
+        print(f"--isolate-attack={a.isolate_attack}: dropped {dropped:,} rows of other attack "
+              f"types, kept {len(y):,} rows (Normal + {a.isolate_attack} only)")
     if len(np.unique(y)) < 2:
         raise SystemExit("Only one class present. Load both normal and attack files.")
 
