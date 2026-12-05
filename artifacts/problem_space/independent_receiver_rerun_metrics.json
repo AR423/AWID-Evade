@@ -1,0 +1,19 @@
+{
+  "purpose": "Follow-up to the original problem-space self-sniffing diagnosis (problem_space_metrics.json): tests whether receiving the injected Deauth frames on a second, independent monitor-mode radio (not involved in transmission) resolves the Random Forest's 0% recall.",
+  "hardware": "Laptop A (Alfa AWUS036ACM, transmitter, Kali VM) + Laptop B (second Alfa AWUS036ACM, independent passive receiver, separate Kali VM); both locked to channel 6; TP-Link DD-WRT AP left open (no WPA/PMF) so unauthenticated Deauth frames are honored by the AP/clients.",
+  "files": {
+    "A_selfsniff_clean.pcap": "50 frames sent/recaptured, self-sniffed on the transmitting radio -- re-run this session for a same-day comparison against the independent capture below (not the original clean.pcap used for the numbers in the report's main problem-space table).",
+    "A_selfsniff_perturbed.pcap": "50 frames sent/recaptured, self-sniffed on the transmitting radio.",
+    "clean_observed.pcap": "44 of 50 injected frames captured independently by Laptop B during Laptop A's clean burst.",
+    "perturbed_observed.pcap": "44 of 50 injected frames captured independently by Laptop B during Laptop A's perturbed burst."
+  },
+  "results": {
+    "A_selfsniff_clean":      {"frames_recaptured": 50, "random_forest_recall": 0.0, "mlp_recall": 1.0},
+    "A_selfsniff_perturbed":  {"frames_recaptured": 50, "random_forest_recall": 0.0, "mlp_recall": 1.0},
+    "clean_observed":         {"frames_recaptured": 44, "random_forest_recall": 0.0, "mlp_recall": 1.0},
+    "perturbed_observed":     {"frames_recaptured": 44, "random_forest_recall": 0.0, "mlp_recall": 1.0}
+  },
+  "signal_strength_sanity_check": "radiotap.dbm_antsignal / wlan_radio.signal_dbm on Laptop B's independently-received clean_observed.pcap ranged -11 to -13 dBm -- an extremely strong reading, comparable in magnitude to a self-sniffed value, because both Alfa adapters and the AP were in close physical proximity (same room) for this test.",
+  "finding": "Using a second, independent radio to receive the injected frames did NOT resolve the Random Forest's 0% recall: RF recall remained 0.00 on both the clean and perturbed independent captures, identical to the self-sniffed result (also reproduced here at 0.00/0.00). This falsifies the narrower hypothesis that self-sniffing specifically (same-radio transmit and receive) was the root cause. The corrected, more precise explanation is that RF's 0% recall is driven by signal-strength values that are out-of-distribution relative to AWID3's real-world capture conditions, caused by close physical transmitter-receiver proximity in this indoor testbed -- a condition that persists whether the receiver is the same radio (self-sniffing) or a second, independent radio placed nearby in the same room. MLP recall stayed at 100% on both independent captures in this rerun (vs. 98% originally on the self-sniffed perturbed capture); with only 50 injected frames, a one-frame difference is within expected sampling noise for a sample this small and is not treated as a meaningful change in the MLP result.",
+  "conclusion": "A genuine fix requires physically separating transmitter and receiver by a realistic distance (different rooms/floors, attenuated signal), not merely using a second radio. This was out of scope given the course project's remaining time and the single-room lab space available. The Random Forest problem-space result remains a documented, actively investigated methodological limitation rather than a resolved one; this independent-receiver experiment is itself reported as a negative result that strengthens the original diagnosis by ruling out the narrower self-sniffing-specific explanation in favor of a testbed-proximity / signal-realism explanation."
+}

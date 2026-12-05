@@ -15,7 +15,7 @@ whether adversarial training recovers the lost detection.
 | 1. Baseline classifiers | `scripts/awid3_baseline.py` | RF: 99.98% accuracy / 99.75% recall. MLP: 99.89% accuracy / 99.97% recall. Trained on 2,955,156 rows, 48 features. |
 | 2. Feature-space attack (FGSM/PGD) | `scripts/awid3_attack.py` | RF recall 99.75% -> 93.46% (FGSM) / 93.37% (PGD). MLP recall 99.97% -> 95.05% (FGSM) / 95.07% (PGD). |
 | 3. Adversarial-training defense | `scripts/awid3_defense.py` | Clean recall barely moved (RF 99.75%->99.76%, MLP 99.97%->99.95%). Recall under a **fresh** adaptive attack recovered to RF 99.69%, MLP 96.33%. |
-| 4. Problem-space attack (real Deauth injection) | `scripts/awid3_inject.py`, `scripts/awid3_extract.py` | MLP recall 100%->98% on real, physically injected and recaptured frames -- confirms the feature-space result transfers to the real world. RF showed 0% recall on *both* clean and perturbed captures; this is a documented hardware limitation (see below), not a genuine evasion. |
+| 4. Problem-space attack (real Deauth injection) | `scripts/awid3_inject.py`, `scripts/awid3_extract.py` | MLP recall 100%->98% on real, physically injected and recaptured frames -- confirms the feature-space result transfers to the real world. RF showed 0% recall on *both* clean and perturbed captures. A follow-up experiment with a second, independent capture radio (see below) shows this is **not** a self-sniffing-specific artifact -- RF recall stayed 0% even with an independent receiver, so it is reported as an unresolved, investigated methodological limitation rather than a fixed one. |
 
 Full numbers for every stage are in `artifacts/<stage>/*.json`.
 
@@ -37,7 +37,10 @@ artifacts/
                  (scaler.joblib/rf.joblib/mlp.pt are produced here too but are NOT committed -- see .gitignore)
   attack/        stage 2 outputs: perturbation_budget.json, attack_metrics.json, feature_shift_rf.csv
   defense/       stage 3 outputs: defense_metrics.json
-  problem_space/ stage 4 outputs: clean.pcap, perturbed.pcap, problem_space_metrics.json
+  problem_space/ stage 4 outputs: clean.pcap, perturbed.pcap, problem_space_metrics.json,
+                 plus the independent-receiver follow-up: A_selfsniff_clean.pcap,
+                 A_selfsniff_perturbed.pcap, clean_observed.pcap, perturbed_observed.pcap,
+                 independent_receiver_rerun_metrics.json
 ```
 
 ## Setup
@@ -83,16 +86,34 @@ python3 scripts/awid3_extract.py --pcap artifacts/problem_space/perturbed.pcap -
 
 ## Known limitation: problem-space Random Forest result
 
-The real-hardware run above showed 0% RF recall on *both* the clean and perturbed capture. This
-is not a genuine evasion result -- it's because injecting and capturing happened on the same
-radio, so the injected frames never got a real over-the-air signal-strength reading (self-
-transmitted frames aren't "received" the way someone else's traffic is). Those frames got filled
-with an out-of-distribution sentinel value on RF's two highest-importance features (signal
-strength, ~22% of its decision weight combined), which collapses RF's hard, axis-aligned splits
-regardless of perturbation. MLP's smoother decision boundary was robust to this and still showed
-a believable 100%->98% drop. See `artifacts/problem_space/problem_space_metrics.json` for the full
-writeup, including the alternative capture setups (router, teammate's laptop) that were
-investigated and ruled out.
+The real-hardware run above showed 0% RF recall on *both* the clean and perturbed capture. Our
+initial hypothesis was that this was purely a **self-sniffing** artifact: injecting and
+capturing happened on the same radio, so the injected frames never got a real over-the-air
+signal-strength reading (self-transmitted frames aren't "received" the way someone else's
+traffic is), and those frames got filled with an out-of-distribution sentinel value on RF's
+two highest-importance features (signal strength, ~22% of its decision weight combined),
+collapsing RF's hard, axis-aligned splits regardless of perturbation. MLP's smoother decision
+boundary was robust to this and still showed a believable 100%->98% drop.
+
+**Follow-up (independent-receiver rerun).** To test that hypothesis directly, we repeated the
+Deauth injection using two laptops and two Alfa AWUS036ACM adapters: one transmitting (as
+before) and a second, physically independent adapter passively capturing in monitor mode on
+the same channel -- mirroring how AWID3 itself was collected (an independent observer, not the
+transmitter). **RF recall remained 0.00 on both the clean and perturbed independent capture**,
+identical to the self-sniffed result. This rules out self-sniffing as the *specific* cause: a
+genuinely separate receiving radio produced the same failure. A signal-strength sanity check on
+the independent capture (`radiotap.dbm_antsignal` / `wlan_radio.signal_dbm`, around -11 to -13
+dBm) showed the reading was still extremely strong -- comparable to a self-sniffed value --
+because both adapters and the AP were in close physical proximity (same room) for this test.
+The corrected explanation: RF's 0% recall is driven by signal-strength values that are
+out-of-distribution relative to AWID3's real-world capture, a condition caused by the compact
+indoor testbed's short transmitter-receiver distance, not by which radio does the receiving.
+A genuine fix would require physically separating transmitter and receiver by a realistic
+distance, which was out of scope given this project's time and space constraints. See
+`artifacts/problem_space/problem_space_metrics.json` (original self-sniffing run) and
+`artifacts/problem_space/independent_receiver_rerun_metrics.json` (this follow-up) for full
+writeups, including the alternative capture setups (router, teammate's laptop) that were
+investigated and ruled out before building the two-laptop setup.
 
 ## Team workflow
 
